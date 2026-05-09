@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SPACE SURVIVAL PRO</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #050505; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 10px; color: #fff; font-size: 24px; font-weight: bold; text-shadow: 2px 2px #000; pointer-events: none; }
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; 
+                  justify-content: center; align-items: center; background: rgba(0,0,0,0.8); color: white; text-align: center; }
+        h1 { font-size: 45px; color: #00d2ff; text-shadow: 0 0 15px #00d2ff; margin-bottom: 20px; }
+        button { padding: 15px 40px; font-size: 20px; cursor: pointer; background: #00d2ff; border: none; border-radius: 50px; color: #000; font-weight: bold; transition: 0.3s; }
+        button:active { transform: scale(0.9); }
+        #invincible-timer { color: #ffeb3b; font-size: 18px; display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        Puntos: <span id="score">0</span>
+        <div id="invincible-timer">¡INVULNERABLE!</div>
+    </div>
+
+    <div id="startScreen" class="screen">
+        <h1>SPACE SURVIVAL</h1>
+        <p>Esquiva los meteoritos<br>¡Atrapa la pastilla amarilla!</p><br>
+        <button onclick="startGame()">JUGAR</button>
+    </div>
+
+    <div id="overScreen" class="screen" style="display:none;">
+        <h1 style="color: #ff4d4d;">¡NAVE DESTRUIDA!</h1>
+        <p id="finalScore"></p><br>
+        <button onclick="startGame()">REINTENTAR</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreElement = document.getElementById("score");
+    const invTimer = document.getElementById("invincible-timer");
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let score = 0;
+    let gameOver = false;
+    let gameActive = false;
+    let isInvincible = false;
+    let stars = [];
+
+    // Crear estrellas de fondo
+    for(let i=0; i<50; i++) stars.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height, s: Math.random()*2});
+
+    const player = {
+        x: canvas.width / 2,
+        y: canvas.height - 100,
+        size: 40,
+        targetX: canvas.width / 2
+    };
+
+    let enemies = [];
+    let powerups = [];
+
+    function spawnObjects() {
+        if (!gameActive) return;
+
+        // Aparecer meteoritos
+        if (Math.random() < 0.05) {
+            enemies.push({
+                x: Math.random() * (canvas.width - 40),
+                y: -50,
+                size: Math.random() * 30 + 20,
+                speed: Math.random() * 3 + 3 + (score / 15),
+                rot: Math.random() * Math.PI
+            });
+        }
+
+        // Aparecer pastilla amarilla (rara)
+        if (Math.random() < 0.005) {
+            powerups.push({
+                x: Math.random() * (canvas.width - 20),
+                y: -50,
+                size: 20,
+                speed: 4
+            });
+        }
+
+        requestAnimationFrame(spawnObjects);
+    }
+
+    canvas.addEventListener("touchmove", (e) => { player.targetX = e.touches[0].clientX; });
+    canvas.addEventListener("mousemove", (e) => { player.targetX = e.clientX; });
+
+    function startGame() {
+        score = 0;
+        enemies = [];
+        powerups = [];
+        gameOver = false;
+        gameActive = true;
+        isInvincible = false;
+        scoreElement.innerText = "0";
+        document.getElementById("startScreen").style.display = "none";
+        document.getElementById("overScreen").style.display = "none";
+        invTimer.style.display = "none";
+        spawnObjects();
+        update();
+    }
+
+    function update() {
+        if (!gameActive || gameOver) return;
+
+        player.x += (player.targetX - player.x) * 0.15;
+
+        // Procesar Meteoritos
+        enemies.forEach((en, i) => {
+            en.y += en.speed;
+            if (en.y > canvas.height) { enemies.splice(i, 1); score++; scoreElement.innerText = score; }
+
+            // Colisión
+            let dx = player.x - (en.x + en.size/2);
+            let dy = player.y - (en.y + en.size/2);
+            if (Math.sqrt(dx*dx + dy*dy) < (player.size/2 + en.size/2) - 5) {
+                if (!isInvincible) endGame();
+            }
+        });
+
+        // Procesar Pastillas
+        powerups.forEach((p, i) => {
+            p.y += p.speed;
+            let dx = player.x - (p.x + p.size/2);
+            let dy = player.y - (p.y + p.size/2);
+            if (Math.sqrt(dx*dx + dy*dy) < 30) {
+                powerups.splice(i, 1);
+                activateInvincibility();
+            }
+        });
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function activateInvincibility() {
+        isInvincible = true;
+        invTimer.style.display = "block";
+        setTimeout(() => {
+            isInvincible = false;
+            invTimer.style.display = "none";
+        }, 5000); // 5 segundos de poder
+    }
+
+    function draw() {
+        ctx.fillStyle = "#050505";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Estrellas
+        ctx.fillStyle = "#fff";
+        stars.forEach(s => ctx.fillRect(s.x, (s.y += 0.5) % canvas.height, s.s, s.s));
+
+        // Dibujar Nave (Textura con brillos)
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        if (isInvincible) ctx.shadowBlur = 20, ctx.shadowColor = "yellow";
+        
+        ctx.fillStyle = isInvincible ? "#ffeb3b" : "#00d2ff";
+        ctx.beginPath();
+        ctx.moveTo(0, -25);
+        ctx.lineTo(-20, 15);
+        ctx.lineTo(20, 15);
+        ctx.fill();
+        // Cabina
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+
+        // Dibujar Meteoritos (Textura de roca)
+        enemies.forEach(en => {
+            ctx.fillStyle = "#795548";
+            ctx.beginPath();
+            ctx.arc(en.x + en.size/2, en.y + en.size/2, en.size/2, 0, Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle = "#5d4037";
+            ctx.stroke();
+        });
+
+        // Dibujar Pastilla Amarilla
+        powerups.forEach(p => {
+            ctx.fillStyle = "#ffeb3b";
+            ctx.shadowBlur = 15; ctx.shadowColor = "yellow";
+            ctx.beginPath();
+            ctx.roundRect(p.x, p.y, 15, 25, 10);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+    }
+
+    function endGame() {
+        gameOver = true;
+        gameActive = false;
+        document.getElementById("finalScore").innerText = "Puntaje: " + score;
+        document.getElementById("overScreen").style.display = "flex";
+    }
+</script>
+</body>
+</html>
